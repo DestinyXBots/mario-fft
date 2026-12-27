@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free4Talk Official Protocol Harness — 2-Player Iframe Test</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .layout {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 14px;
+      background: #111827;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 13px;
+    }
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .toolbar-left strong { color: #fde047; }
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.accent { background: #2563eb; border-color: #60a5fa; }
+    .stats-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      color: #93c5fd;
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .frames-grid {
+      flex: 1 1 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 8px;
+      min-height: 0;
+    }
+    .pane {
+      display: flex;
+      flex-direction: column;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      background: #020617;
+      min-height: 0;
+    }
+    .pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 10px;
+      background: #1e293b;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .pane-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      text-transform: uppercase;
+    }
+    .pane-badge.owner { background: rgba(250, 204, 21, 0.22); color: #fde047; }
+    .pane-badge.guest { background: rgba(148, 163, 184, 0.22); color: #cbd5e1; }
+    iframe {
+      flex: 1 1 auto;
+      width: 100%;
+      height: 100%;
+      border: none;
+      transition: opacity 0.2s ease;
+    }
+    iframe.minimized {
+      opacity: 0.35;
+    }
+    @media (max-width: 820px) {
+      .frames-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <header class="toolbar">
+      <div class="toolbar-left">
+        <img src="icon.png" width="24" height="24" alt="" style="border-radius:6px" />
+        <strong>Free4Talk Official Protocol Harness</strong>
+        <span id="harness-stats" class="stats-pill">READY: 0 • RELAY: 0</span>
+      </div>
+      <div class="toolbar-actions">
+        <button id="btn-min-p1" type="button">Minimize P1</button>
+        <button id="btn-min-p2" type="button">Minimize P2</button>
+        <button id="btn-failover" type="button" class="accent">Transfer Host (Failover)</button>
+        <button id="btn-reload" type="button">Reload Frames</button>
+      </div>
+    </header>
+
+    <main class="frames-grid">
+      <section class="pane">
+        <div class="pane-head">
+          <span>Player 1 (f4t_p1)</span>
+          <span id="badge-p1" class="pane-badge owner">OWNER</span>
+        </div>
+        <iframe id="frame-p1" src="index.html?harness=1" title="Player 1 Iframe" allow="autoplay; fullscreen"></iframe>
+      </section>
+
+      <section class="pane">
+        <div class="pane-head">
+          <span>Player 2 (f4t_p2)</span>
+          <span id="badge-p2" class="pane-badge guest">GUEST</span>
+        </div>
+        <iframe id="frame-p2" src="index.html?harness=1" title="Player 2 Iframe" allow="autoplay; fullscreen"></iframe>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const frames = [
+        { id: 'f4t_p1', slot: 0, el: document.getElementById('frame-p1'), badge: document.getElementById('badge-p1'), minimized: false, ready: false },
+        { id: 'f4t_p2', slot: 1, el: document.getElementById('frame-p2'), badge: document.getElementById('badge-p2'), minimized: false, ready: false },
+      ];
+
+      let ownerSlot = 0;
+      let readyCount = 0;
+      let relayCount = 0;
+
+      const statsEl = document.getElementById('harness-stats');
+      const btnMinP1 = document.getElementById('btn-min-p1');
+      const btnMinP2 = document.getElementById('btn-min-p2');
+      const btnFailover = document.getElementById('btn-failover');
+      const btnReload = document.getElementById('btn-reload');
+
+      function participantListPayload() {
+        return frames.map((f, idx) => ({
+          id: f.id,
+          role: idx === ownerSlot ? 'OWNER' : 'GUEST',
+        }));
+      }
+
+      function updateStats() {
+        statsEl.textContent = `READY: ${readyCount} • RELAY: ${relayCount} • OWNER: ${frames[ownerSlot].id}`;
+      }
+
+      function updateBadges() {
+        frames.forEach((f, idx) => {
+          const isOwner = idx === ownerSlot;
+          f.badge.textContent = isOwner ? 'OWNER' : 'GUEST';
+          f.badge.className = 'pane-badge ' + (isOwner ? 'owner' : 'guest');
+        });
+      }
+
+      // Follows Integration-Protocol.md exact sequence: ME -> PARTICIPANT_LIST -> DISPLAY_MODE -> READY
+      function sendOfficialHandshake(frame) {
+        const win = frame.el.contentWindow;
+        if (!win) return;
+        const role = frame.slot === ownerSlot ? 'OWNER' : 'GUEST';
+        win.postMessage({ cmd: 'ME', data: { id: frame.id, role } }, '*');
+        win.postMessage({ cmd: 'PARTICIPANT_LIST', data: participantListPayload() }, '*');
+        win.postMessage({ cmd: 'DISPLAY_MODE', data: frame.minimized ? 'MINIMIZED' : 'NORMAL' }, '*');
+        win.postMessage({ cmd: 'READY' }, '*');
+      }
+
+      function broadcastParticipants() {
+        const plist = participantListPayload();
+        for (const f of frames) {
+          if (!f.el.contentWindow) continue;
+          f.el.contentWindow.postMessage({
+            cmd: 'ME',
+            data: { id: f.id, role: f.slot === ownerSlot ? 'OWNER' : 'GUEST' },
+          }, '*');
+          f.el.contentWindow.postMessage({ cmd: 'PARTICIPANT_LIST', data: plist }, '*');
+        }
+      }
+
+      window.addEventListener('message', (ev) => {
+        const sender = frames.find((f) => f.el.contentWindow === ev.source);
+        if (!sender || !ev.data || typeof ev.data !== 'object') return;
+        const cmd = String(ev.data.cmd || ev.data.type || '').toUpperCase();
+
+        if (cmd === 'READY') {
+          sender.ready = true;
+          readyCount++;
+          sendOfficialHandshake(sender);
+          // Notify already-ready peers of updated participant list
+          for (const other of frames) {
+            if (other !== sender && other.ready && other.el.contentWindow) {
+              other.el.contentWindow.postMessage({ cmd: 'PARTICIPANT_LIST', data: participantListPayload() }, '*');
+            }
+          }
+          updateStats();
+          return;
+        }
+
+        if (cmd === 'MESSAGE') {
+          const toList = String(ev.data.to || '').split('|').filter(Boolean);
+          if (toList.includes(sender.id)) {
+            console.error('Harness detected invalid self-send to:', sender.id);
+            return;
+          }
+          relayCount++;
+          updateStats();
+          for (const target of frames) {
+            if (!toList.includes(target.id) || !target.el.contentWindow) continue;
+            target.el.contentWindow.postMessage({
+              cmd: 'MESSAGE',
+              from: sender.id,
+              data: ev.data.data,
+            }, '*');
+          }
+        }
+      });
+
+      function toggleMinimize(slot, btn) {
+        const f = frames[slot];
+        f.minimized = !f.minimized;
+        f.el.classList.toggle('minimized', f.minimized);
+        btn.textContent = (f.minimized ? 'Restore ' : 'Minimize ') + `P${slot + 1}`;
+        f.el.contentWindow.postMessage({
+          cmd: 'DISPLAY_MODE',
+          data: f.minimized ? 'MINIMIZED' : 'NORMAL',
+        }, '*');
+      }
+
+      btnMinP1.addEventListener('click', () => toggleMinimize(0, btnMinP1));
+      btnMinP2.addEventListener('click', () => toggleMinimize(1, btnMinP2));
+
+      btnFailover.addEventListener('click', () => {
+        ownerSlot = ownerSlot === 0 ? 1 : 0;
+        updateBadges();
+        updateStats();
+        broadcastParticipants();
+      });
+
+      btnReload.addEventListener('click', () => {
+        readyCount = 0;
+        relayCount = 0;
+        ownerSlot = 0;
+        updateBadges();
+        updateStats();
+        frames.forEach((f, idx) => {
+          f.ready = false;
+          f.minimized = false;
+          f.el.classList.remove('minimized');
+          f.el.src = 'index.html?harness=1&r=' + Date.now() + '_' + idx;
+        });
+        btnMinP1.textContent = 'Minimize P1';
+        btnMinP2.textContent = 'Minimize P2';
+      });
+
+      updateBadges();
+      updateStats();
+    })();
+  </script>
+</body>
+</html>

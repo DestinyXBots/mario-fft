@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <title>Super Dash Bros. — Multiplayer Platformer</title>
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="stylesheet" href="style.css?v=4" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" aria-label="Super Dash Bros. Game Canvas"></canvas>
+
+    <!-- Active Gameplay Top HUD -->
+    <header id="hud" class="hud hidden" aria-label="Game HUD">
+      <div class="hud-group hud-left">
+        <div class="hud-pill" title="Coins Collected">
+          <span class="coin-dot" aria-hidden="true"></span>
+          <span id="hud-coins">0</span>
+        </div>
+        <div class="hud-pill" title="Score">
+          <span class="hud-label">PTS</span>
+          <span id="hud-score">0</span>
+        </div>
+        <div id="hud-state-pill" class="hud-pill hud-state" title="Power / Lives">
+          <span id="hud-state-text">MINI</span>
+        </div>
+        <div class="hud-pill hud-world-pill">
+          <span id="hud-world-text">W1</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-center">
+        <div id="hud-timer" class="hud-pill hud-timer" title="Match Timer">00:00</div>
+        <div id="hud-progress" class="hud-progress" title="Race Progress">
+          <div class="progress-track">
+            <div id="progress-pips" class="progress-pips"></div>
+            <div class="progress-flag" aria-hidden="true">🏁</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group hud-right">
+        <div id="hud-room-pill" class="hud-pill hud-room hidden">
+          <span id="hud-room-text">HOST</span>
+        </div>
+        <button id="btn-hud-mute" class="hud-btn" type="button" title="Mute Audio (M)" aria-label="Mute Audio">🔊</button>
+        <button id="btn-hud-restart" class="hud-btn" type="button" title="Restart (R)" aria-label="Restart Level">↻</button>
+        <button id="btn-hud-pause" class="hud-btn" type="button" title="Pause (Esc)" aria-label="Pause Game">⏸</button>
+      </div>
+    </header>
+
+    <!-- Lobby / Title Screen Overlay -->
+    <main id="lobby-overlay" class="overlay">
+      <section class="lobby-card" aria-label="Game Lobby">
+        <div class="lobby-header">
+          <div class="brand">
+            <img src="icon.png" alt="Super Dash Bros." width="40" height="40" class="brand-icon" />
+            <div>
+              <h1 class="brand-title">SUPER DASH BROS.</h1>
+              <p class="brand-sub">Classic Co-op &amp; Versus Platformer</p>
+            </div>
+          </div>
+          <div class="header-badges">
+            <span id="lobby-transport-badge" class="badge badge-info">Solo + Bots</span>
+            <span id="lobby-role-badge" class="badge badge-host">HOST</span>
+          </div>
+        </div>
+
+        <div class="lobby-grid">
+          <div class="lobby-col">
+            <div class="field-row">
+              <span class="field-label">Game Mode</span>
+              <div id="mode-pills" class="pill-group" role="group" aria-label="Game Mode">
+                <button type="button" class="choice-pill active" data-mode="flag_race">🏁 Flag Race</button>
+                <button type="button" class="choice-pill" data-mode="coin_rush">🪙 Coin Rush</button>
+                <button type="button" class="choice-pill" data-mode="survival">♥ Survival</button>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field-label-row">
+                <span class="field-label">World</span>
+                <span id="lobby-best-time" class="best-time-tag">Best: --</span>
+              </div>
+              <div id="world-pills" class="pill-group" role="group" aria-label="World Select">
+                <button type="button" class="choice-pill active" data-world="1">1. Grasslands</button>
+                <button type="button" class="choice-pill" data-world="2">2. Underground</button>
+                <button type="button" class="choice-pill" data-world="3">3. Sky Bridges</button>
+              </div>
+            </div>
+
+            <div id="survival-options" class="field-row survival-row hidden">
+              <div class="split-pair">
+                <div>
+                  <span class="field-label">Time Limit</span>
+                  <div id="time-pills" class="pill-group compact">
+                    <button type="button" class="choice-pill" data-time="60">60s</button>
+                    <button type="button" class="choice-pill active" data-time="90">90s</button>
+                    <button type="button" class="choice-pill" data-time="120">120s</button>
+                    <button type="button" class="choice-pill" data-time="180">180s</button>
+                  </div>
+                </div>
+                <div>
+                  <span class="field-label">Difficulty</span>
+                  <div id="diff-pills" class="pill-group compact">
+                    <button type="button" class="choice-pill" data-diff="easy">Easy</button>
+                    <button type="button" class="choice-pill active" data-diff="normal">Normal</button>
+                    <button type="button" class="choice-pill" data-diff="hard">Hard</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lobby-col">
+            <div class="field-row">
+              <div class="split-pair">
+                <div>
+                  <span class="field-label">AI Bots (0–6)</span>
+                  <div class="stepper">
+                    <button id="btn-bots-minus" type="button" class="step-btn" aria-label="Decrease Bots">−</button>
+                    <span id="bots-count" class="step-val">2</span>
+                    <button id="btn-bots-plus" type="button" class="step-btn" aria-label="Increase Bots">+</button>
+                  </div>
+                </div>
+                <div>
+                  <span class="field-label">Audio &amp; Music</span>
+                  <div class="audio-inline">
+                    <button id="btn-lobby-music" type="button" class="mini-toggle active">🎵 ON</button>
+                    <input id="input-volume" class="range-input" type="range" min="0" max="100" value="55" aria-label="Audio Volume" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="room-box">
+              <div class="room-top">
+                <span class="field-label">Multiplayer Room (2–8 Players)</span>
+                <span id="room-code-display" class="room-code-tag hidden">ROOM: ------</span>
+              </div>
+              <div id="lobby-players" class="player-chips"></div>
+              <div class="room-actions">
+                <button id="btn-create-room" type="button" class="sec-btn">Create Room</button>
+                <button id="btn-copy-invite" type="button" class="sec-btn hidden">Copy Invite Link</button>
+                <div id="join-room-group" class="join-group">
+                  <input id="input-room-code" class="code-input" type="text" maxlength="10" placeholder="Code" aria-label="Room Code" />
+                  <button id="btn-join-room" type="button" class="sec-btn">Join</button>
+                </div>
+                <button id="btn-leave-room" type="button" class="sec-btn danger hidden">Leave</button>
+              </div>
+            </div>
+
+            <div class="field-row touch-scale-row">
+              <div class="field-label-row">
+                <span class="field-label">Touch Control Scale</span>
+                <span id="control-scale-val" class="best-time-tag">100%</span>
+              </div>
+              <input id="input-control-scale" class="range-input" type="range" min="80" max="135" step="5" value="100" aria-label="Touch Control Scale" />
+            </div>
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <p class="controls-hint">
+            Desktop: <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Move • <kbd>Shift</kbd> Sprint • <kbd>Space</kbd>/<kbd>W</kbd> Jump • <kbd>R</kbd> Restart • <kbd>M</kbd> Mute • <kbd>Esc</kbd> Pause
+          </p>
+          <div class="cta-row">
+            <button id="btn-leaderboard" type="button" class="sec-btn">🏆 Top Times</button>
+            <button id="btn-play" type="button" class="play-btn">▶ PLAY</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Pause / Settings Modal -->
+    <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Pause Menu">
+      <div class="modal-card">
+        <h2>GAME PAUSED</h2>
+        <div class="modal-settings">
+          <label class="setting-line">
+            <span>Volume</span>
+            <input id="pause-volume" class="range-input" type="range" min="0" max="100" value="55" />
+          </label>
+          <div class="setting-line">
+            <span>Music</span>
+            <button id="btn-pause-music" type="button" class="mini-toggle active">🎵 ON</button>
+          </div>
+          <div class="setting-line">
+            <span>Sound FX</span>
+            <button id="btn-pause-sfx" type="button" class="mini-toggle active">🔊 ON</button>
+          </div>
+          <label class="setting-line">
+            <span>Touch Size</span>
+            <input id="pause-control-scale" class="range-input" type="range" min="80" max="135" step="5" value="100" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-resume" type="button" class="play-btn small">Resume</button>
+          <button id="btn-pause-restart" type="button" class="sec-btn">Restart (R)</button>
+          <button id="btn-pause-lobby" type="button" class="sec-btn danger">Lobby</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Leaderboard Modal -->
+    <div id="leaderboard-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Leaderboard">
+      <div class="modal-card leaderboard-card">
+        <div class="modal-head-row">
+          <h2 id="lb-title">WORLD RECORDS</h2>
+          <button id="btn-lb-close" type="button" class="hud-btn" aria-label="Close">✕</button>
+        </div>
+        <div id="lb-list" class="lb-list"></div>
+      </div>
+    </div>
+
+    <!-- Results / Top 3 Podium Modal -->
+    <div id="results-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Match Results">
+      <div class="modal-card results-card">
+        <h2 id="results-title">FINISH!</h2>
+        <p id="results-subtitle" class="results-sub"></p>
+        <div id="podium-grid" class="podium-grid"></div>
+        <div id="standings-list" class="standings-list"></div>
+        <div class="modal-actions">
+          <button id="btn-play-again" type="button" class="play-btn small">Play Again</button>
+          <button id="btn-next-world" type="button" class="sec-btn">Next World ➔</button>
+          <button id="btn-results-lobby" type="button" class="sec-btn">Lobby</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch Controls">
+      <div class="touch-pad-left">
+        <button id="touch-left" class="touch-btn dir-btn" type="button" aria-label="Move Left">◀</button>
+        <button id="touch-right" class="touch-btn dir-btn" type="button" aria-label="Move Right">▶</button>
+      </div>
+      <div class="touch-pad-right">
+        <button id="touch-sprint" class="touch-btn action-btn sprint-btn" type="button" aria-label="Sprint">RUN</button>
+        <button id="touch-jump" class="touch-btn action-btn jump-btn" type="button" aria-label="Jump">JUMP</button>
+      </div>
+    </div>
+
+    <!-- Portrait Orientation Prompt (Mobile Phones) -->
+    <div id="rotate-overlay" class="rotate-overlay hidden" role="alert">
+      <div class="rotate-box">
+        <div class="rotate-icon" aria-hidden="true">📱↻</div>
+        <h2>Switch to Landscape Mode</h2>
+        <p>Rotate your device horizontally for crisp full-screen platforming and comfortable controls.</p>
+        <button id="btn-dismiss-rotate" type="button" class="sec-btn">Continue Anyway</button>
+      </div>
+    </div>
+
+    <!-- Subtle Toast Banner -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="audio.js?v=4"></script>
+  <script src="levels.js?v=4"></script>
+  <script src="bridge.js?v=4"></script>
+  <script src="net.js?v=4"></script>
+  <script src="game.js?v=4"></script>
+</body>
+</html>
